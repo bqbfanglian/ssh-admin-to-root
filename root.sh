@@ -29,28 +29,18 @@ trap 'exit 1' INT TERM HUP
 cp -p "$cfg" "$tmp/new"
 case ${1:-enable} in
 enable)
+    # 用 admin 权限读取，并原样保留每条公钥的限制和注释。
+    sudo -u admin -- cat /home/admin/.ssh/authorized_keys > "$tmp/pub"
+    ssh-keygen -lf "$tmp/pub" >/dev/null || die "admin 没有可识别的公钥，未修改配置"
     if grep -Fxq "$begin" "$cfg"; then
-        echo "已有配置。如需换密钥，请先运行 sudo bash root.sh undo"
+        grep -Fxq "$end" "$cfg" && grep -Fq "AuthorizedKeysFile $key " "$cfg" ||
+            die "已有配置不完整，请检查 $cfg"
+        [[ ! -L $key && ( ! -e $key || -f $key ) ]] || die "请检查 $key"
+        mv -fT "$tmp/pub" "$key"
+        echo "已用 admin 当前的全部公钥更新 root 授权。"
         exit 0
     fi
     [[ ! -e $key && ! -L $key ]] || die "$key 已存在，请检查"
-    # 以 admin 身份读取，避免 root 跟随用户控制的符号链接。
-    sudo -u admin -- cat /home/admin/.ssh/authorized_keys > "$tmp/source"
-    keys=()
-    while read -r kind data rest || [[ -n $kind ]]; do
-        case "$kind" in
-            ssh-rsa|ssh-ed25519|ecdsa-sha2-nistp256|ecdsa-sha2-nistp384|ecdsa-sha2-nistp521) ;;
-            *) continue ;;
-        esac
-        printf '%s %s\n' "$kind" "$data" > "$tmp/check"
-        fp=$(ssh-keygen -lf "$tmp/check" 2>/dev/null) || continue
-        keys+=("$kind $data")
-        echo "${#keys[@]}) $fp"
-    done < "$tmp/source"
-    (("${#keys[@]}" > 0)) || die "未找到可用的普通 admin 公钥"
-    read -rp "确认指纹后输入要授权给 root 的编号（回车取消）：" n
-    [[ $n =~ ^[1-9][0-9]{0,4}$ ]] && ((n <= ${#keys[@]})) || die "已取消"
-    printf '%s\n' "${keys[n-1]}" > "$tmp/pub"
     client=${SSH_CONNECTION:-127.0.0.1}
     context="user=root,host=localhost,addr=${client%% *}"
     paths=$(sshd -T -C "$context" | sed -n 's/^authorizedkeysfile //p')
@@ -89,7 +79,7 @@ echo "本次修改前的备份：$backup"
 cp -p "$cfg" "$tmp/original"
 if [[ -f $tmp/pub ]]; then
     added=1
-    install -o root -g root -m 600 "$tmp/pub" "$key"
+    mv -fT "$tmp/pub" "$key"
 fi
 changed=1
 mv -f "$tmp/new" "$cfg"
