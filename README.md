@@ -1,12 +1,12 @@
 # AWS 光帆 Debian 用原来的密钥登录 root
 
-## 1. 在 admin 窗口复制运行
+## 1. 在 admin 窗口粘贴下面这行，按回车
+
+**无需选密钥。** 脚本会把 admin 的全部公钥复制给 root。如果别人也有对应的私钥，他们也可能以 root 身份登录。
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/bqbfanglian/ssh-admin-to-root/main/root.sh -o ~/root.sh && sudo bash ~/root.sh
 ```
-
-脚本会列出密钥。**如果只有一把，确认是你自己的后，输入 `1` 并回车。** 如果有多把，选你平时登录 admin 用的那把。不确定就直接回车取消。
 
 ## 2. 新开窗口登录 root
 
@@ -14,23 +14,12 @@ curl -fsSL https://raw.githubusercontent.com/bqbfanglian/ssh-admin-to-root/main/
 
 连接后输入 `whoami`，显示 `root` 就成功了。以后仍然可以用 `admin` 登录。
 
-<details>
-<summary>有多把密钥，怎么认出自己的？</summary>
-
-在自己电脑的私钥目录打开终端，把文件名换成你的私钥文件名，运行下面的命令。
-
-```bash
-ssh-keygen -y -f "./Lightsail.pem" | ssh-keygen -lf -
-```
-
-在 admin 窗口里找到 `SHA256:...` 完全相同的那一行，输入对应编号。不要上传私钥。
-
-</details>
+以后增删了 admin 的密钥，重新运行第 1 步就能更新这份副本。原有的 root 密钥文件不会被覆盖。
 
 <details>
 <summary>怎么撤销？</summary>
 
-在 admin 窗口运行下面的命令。
+在 admin 窗口运行下面的命令，撤销脚本添加的全部授权。
 
 ```bash
 sudo bash ~/root.sh undo
